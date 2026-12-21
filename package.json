@@ -1,0 +1,21 @@
+{
+  "name": "maison-souskan",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Maison Souskan : gestion de boutique en ligne de bout en bout (version 1)",
+  "workspaces": [
+    "packages/*",
+    "apps/web"
+  ],
+  "scripts": {
+    "test": "npm run test -w @maison-souskan/core && npm run test:db",
+    "test:db": "node supabase/tests/run.mjs",
+    "typecheck": "npm run typecheck -w @maison-souskan/core && npm run typecheck -w @maison-souskan/web",
+    "dev:web": "npm run dev -w @maison-souskan/web",
+    "build:web": "npm run build -w @maison-souskan/web"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "typescript": "~5.9.3"
+  }
+}
