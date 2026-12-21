@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.local
+*.log
+.expo/
+web-build/
+apps/mobile/android/
+apps/mobile/ios/
+coverage/

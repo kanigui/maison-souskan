@@ -1,0 +1,65 @@
+# Sauvegarde quotidienne de la base (en plus de celles de Supabase), conservée 30 jours dans GitHub.
+# Secret à créer : SUPABASE_DB_URL = chaîne de connexion « Session pooler » (Project Settings > Database).
+# Pour restaurer : voir docs/MISE-EN-PRODUCTION.md, section Sauvegardes.
+name: Sauvegarde quotidienne
+
+on:
+  schedule:
+    - cron: '30 2 * * *' # 2 h 30 à Abidjan (UTC)
+  workflow_dispatch:
+
+jobs:
+  sauvegarder:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Installer le client Postgres
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+      - name: Exporter les données
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          stamp=$(date -u +%Y-%m-%d)
+          pg_dump "$DB_URL" --schema=public --data-only --no-owner --no-privileges --disable-triggers -Fc -f "maison-souskan-$stamp.dump"
+          pg_restore --list "maison-souskan-$stamp.dump" > /dev/null # vérifie que le fichier est lisible
+          ls -lh "maison-souskan-$stamp.dump"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sauvegarde-${{ github.run_id }}
+          path: '*.dump'
+          retention-days: 30
+
+  # Restauration de contrôle : la sauvegarde du jour est rechargée dans une base vide.
+  verifier-restauration:
+    needs: sauvegarder
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      PGURL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: sauvegarde-${{ github.run_id }}
+      - name: Installer le client Postgres
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Recréer le schéma puis restaurer les données
+        run: |
+          set -euo pipefail
+          psql "$PGURL" -v ON_ERROR_STOP=1 -q -f supabase/tests/bootstrap.sql
+          for f in supabase/migrations/*.sql; do psql "$PGURL" -v ON_ERROR_STOP=1 -q -f "$f"; done
+          # Les données de référence des migrations sont remplacées par celles de la sauvegarde
+          psql "$PGURL" -v ON_ERROR_STOP=1 -q -c "set session_replication_role = replica; truncate settings, locations, delivery_zones cascade;"
+          pg_restore --data-only --disable-triggers --no-owner -d "$PGURL" *.dump
+          psql "$PGURL" -c "select (select count(*) from orders) as commandes, (select count(*) from payments) as paiements, (select count(*) from stock_movements) as mouvements;"
