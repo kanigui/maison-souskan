@@ -259,3 +259,16 @@ describe('MemoryStore', () => {
     await expect(store.execute({ type: 'update_settings', settings: { vip_count: 3 } })).rejects.toThrow(DomainError);
   });
 });
+
+describe('disponibilités fournies par le serveur (vendeurs)', () => {
+  it('sont mises à jour par les réservations et les commandes', () => {
+    let s = seedState(NOW);
+    const full = availableQty(s, 'art-3-v1');
+    s = { ...s, stock_snapshot: [{ variant_id: 'art-3-v1', location_id: 'loc-depot', on_hand: full, reserved: 0, committed: 0, available: full }], stock_movements: [], reservations: [] };
+    s = as(s, 'u-vendeur1', { type: 'reserve', id: 'rs', variant_id: 'art-3-v1', location_id: 'loc-depot', client_id: 'cli-1', qty: 1 });
+    expect(availableQty(s, 'art-3-v1')).toBe(full - 1);
+    s = as(s, 'u-vendeur1', { type: 'create_order', id: 'os', client_id: 'cli-1', channel: 'whatsapp', payment_mode: 'livraison', items: [{ id: 'os-1', variant_id: 'art-3-v1', location_id: 'loc-depot', qty: 1 }], discount: 0, delivery_fee: 0, notes: '', reservation_ids: ['rs'], confirm: true });
+    expect(availableQty(s, 'art-3-v1')).toBe(full - 1);
+    expect(() => as(s, 'u-vendeur1', { type: 'reserve', id: 'rs2', variant_id: 'art-3-v1', location_id: 'loc-depot', client_id: 'cli-1', qty: full })).toThrow(/Stock insuffisant/);
+  });
+});

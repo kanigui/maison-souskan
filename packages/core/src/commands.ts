@@ -17,6 +17,7 @@ import type {
   Id,
   IsoDate,
   Location,
+  Lot,
   MovementKind,
   OrderStatus,
   PaymentMethod,
@@ -84,6 +85,7 @@ export type Command =
   | { type: 'fail_delivery'; delivery_id: Id; reason: string }
   | { type: 'cash_handover'; id: Id; courier_id: Id; day: Day; amount: number; note: string }
   | { type: 'mark_notification'; key: string; read?: boolean; done?: boolean }
+  | { type: 'upsert_lot'; lot: Lot }
   | { type: 'upsert_zone'; zone: DeliveryZone }
   | { type: 'upsert_location'; location: Location }
   | { type: 'upsert_profile'; profile: Profile }
@@ -125,6 +127,24 @@ function ownOrderCheck(s: ShopState, ctx: CommandContext, orderId: Id) {
   return order;
 }
 
+/** Tient à jour les disponibilités fournies par le serveur (vendeurs, livreurs, mode hors connexion). */
+function snap(s: ShopState, variantId: Id, locationId: Id, delta: { on_hand?: number; reserved?: number; committed?: number }) {
+  if (!s.stock_snapshot) return;
+  let row = s.stock_snapshot.find((r) => r.variant_id === variantId && r.location_id === locationId);
+  if (!row) {
+    row = { variant_id: variantId, location_id: locationId, on_hand: 0, reserved: 0, committed: 0, available: 0 };
+    s.stock_snapshot.push(row);
+  }
+  row.on_hand += delta.on_hand ?? 0;
+  row.reserved += delta.reserved ?? 0;
+  row.committed += delta.committed ?? 0;
+  row.available = row.on_hand - row.reserved - row.committed;
+}
+
+function snapOrder(s: ShopState, orderId: Id, f: (qty: number) => { on_hand?: number; reserved?: number; committed?: number }) {
+  for (const it of s.order_items.filter((i) => i.order_id === orderId)) snap(s, it.variant_id, it.location_id, f(it.qty - it.returned_qty));
+}
+
 function addSaleMovements(s: ShopState, ctx: CommandContext, orderId: Id) {
   for (const it of s.order_items.filter((i) => i.order_id === orderId)) {
     const id = `sortie:${it.id}`;
@@ -163,18 +183,22 @@ function setStatus(s: ShopState, ctx: CommandContext, orderId: Id, status: Order
   const order = find(s.orders, orderId, 'Commande');
   if (order.status === status) return;
   if (!canTransition(order.status, status)) throw new DomainError(`Passage impossible de « ${order.status} » à « ${status} ».`);
+  const wasCommitting = (['confirmee', 'preparee', 'en_livraison'] as OrderStatus[]).includes(order.status);
   if (status === 'confirmee') {
     checkAvailability(s, s.order_items.filter((i) => i.order_id === orderId));
     order.confirmed_at = ctx.now;
+    snapOrder(s, orderId, (q) => ({ committed: q }));
   }
   if (status === 'annulee') {
     if (orderTotals(s, orderId).paid > 0) throw new DomainError("Annulation impossible : des paiements ont été encaissés. Remboursez-les d'abord (écriture inverse).");
     if (!reason.trim()) throw new DomainError("Indiquez le motif d'annulation.");
     order.cancel_reason = reason;
+    if (wasCommitting) snapOrder(s, orderId, (q) => ({ committed: -q }));
     for (const d of s.deliveries) if (d.order_id === orderId && !['livree', 'echec'].includes(d.status)) d.status = 'annulee';
     audit(s, ctx, 'annulation_commande', 'commande', orderId, { motif: reason });
   }
   if (status === 'livree') {
+    snapOrder(s, orderId, (q) => ({ committed: -q, on_hand: -q }));
     addSaleMovements(s, ctx, orderId);
     order.delivered_at = ctx.now;
   }
@@ -264,6 +288,7 @@ export function applyCommand(state: ShopState, cmd: Command, ctx: CommandContext
       find(s.variants, cmd.variant_id, 'Variante');
       checkAvailability(s, [cmd]);
       s.reservations.push({ id: cmd.id, variant_id: cmd.variant_id, location_id: cmd.location_id, client_id: cmd.client_id, seller_id: ctx.user_id, qty: cmd.qty, status: 'active', reason: '', order_id: null, created_at: ctx.now, closed_at: null });
+      snap(s, cmd.variant_id, cmd.location_id, { reserved: cmd.qty });
       return s;
     }
 
@@ -276,6 +301,7 @@ export function applyCommand(state: ShopState, cmd: Command, ctx: CommandContext
       r.status = 'desistement';
       r.reason = cmd.reason;
       r.closed_at = ctx.now;
+      snap(s, r.variant_id, r.location_id, { reserved: -r.qty });
       return s;
     }
 
@@ -293,6 +319,7 @@ export function applyCommand(state: ShopState, cmd: Command, ctx: CommandContext
         r.status = 'convertie';
         r.order_id = cmd.id;
         r.closed_at = ctx.now;
+        snap(s, r.variant_id, r.location_id, { reserved: -r.qty });
       }
       s.orders.push({
         id: cmd.id,
@@ -496,6 +523,16 @@ export function applyCommand(state: ShopState, cmd: Command, ctx: CommandContext
         st.done_at ??= ctx.now;
         st.read_at ??= ctx.now;
       }
+      return s;
+    }
+
+    case 'upsert_lot': {
+      require(ctx, 'gerer_articles');
+      if (!cmd.lot.code.trim()) throw new DomainError('Le code du lot est obligatoire.');
+      if (s.lots.some((l) => l.code === cmd.lot.code && l.id !== cmd.lot.id)) throw new DomainError('Ce code de lot existe déjà.');
+      const prev = s.lots.find((l) => l.id === cmd.lot.id);
+      if (prev) Object.assign(prev, cmd.lot);
+      else s.lots.push(cmd.lot);
       return s;
     }
 

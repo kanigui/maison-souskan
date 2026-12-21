@@ -21,6 +21,11 @@ export function whatsappLink(phone: string, text: string): string {
   return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
 }
 
+/** Lien de partage WhatsApp sans destinataire : l'utilisateur choisit le contact ou le groupe. */
+export function whatsappShareLink(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
 export function receiptText(state: ShopState, orderId: Id): string {
   const o = state.orders.find((x) => x.id === orderId);
   if (!o) return '';

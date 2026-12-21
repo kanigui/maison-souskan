@@ -312,6 +312,20 @@ export interface ShopState {
   cash_handovers: CashHandover[];
   notification_states: NotificationState[];
   audit_log: AuditEntry[];
+  /**
+   * Disponibilités calculées par le serveur. Renseigné pour les vendeurs et livreurs, qui ne voient pas
+   * les mouvements, réservations et commandes des autres : `stockLevels` l'utilise alors comme base.
+   */
+  stock_snapshot?: StockSnapshotRow[] | null;
+}
+
+export interface StockSnapshotRow {
+  variant_id: Id;
+  location_id: Id;
+  on_hand: number;
+  reserved: number;
+  committed: number;
+  available: number;
 }
 
 export function emptyState(settings: Partial<Settings> = {}): ShopState {

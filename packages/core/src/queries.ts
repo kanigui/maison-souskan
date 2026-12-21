@@ -39,6 +39,7 @@ function key(variantId: Id, locationId: Id) {
 }
 
 export function stockLevels(state: ShopState): StockLevel[] {
+  if (state.stock_snapshot) return state.stock_snapshot.map((l) => ({ ...l }));
   const map = new Map<string, StockLevel>();
   const get = (variant_id: Id, location_id: Id) => {
     const k = key(variant_id, location_id);
@@ -560,7 +561,7 @@ export function computeNotifications(state: ShopState, now: IsoDate): AppNotific
       level: 'a_traiter',
       kind: 'commande_a_preparer',
       title: `Commande ${o.number} à préparer`,
-      body: `Pour ${clientName(o.client_id)}.`,
+      body: `Client : ${clientName(o.client_id)}`,
       roles: ['gerant', 'stock'],
       user_id: null,
       ref_type: 'commande',

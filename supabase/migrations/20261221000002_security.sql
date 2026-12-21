@@ -115,6 +115,12 @@ language sql stable security definer set search_path = public as $$
   order by a.created_at desc
 $$;
 
+-- Nom et numéro WhatsApp de la boutique, pour le bouton « Commander » du catalogue public
+create or replace function public_settings() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) from settings where key in ('shop_name', 'shop_whatsapp', 'public_url')
+$$;
+
 revoke all on function public_catalog() from public;
 grant execute on function public_catalog() to anon, authenticated;
 grant execute on function stock_levels() to authenticated;

@@ -158,6 +158,12 @@ export class SupabaseStore extends BaseStore implements ShopStore {
     next.settings = settings;
     this.state = next as unknown as ShopState;
     this.profile = this.state.profiles.find((p) => p.id === auth.user!.id) ?? null;
+    // Vendeurs et livreurs ne voient pas tout le stock : disponibilités calculées par le serveur
+    if (this.profile && ['vendeur', 'livreur', 'acheteuse'].includes(this.profile.role)) {
+      const { data, error } = await this.client.rpc('stock_levels');
+      if (error) throw new Error(`stock_levels : ${error.message}`);
+      this.state.stock_snapshot = data as ShopState['stock_snapshot'];
+    }
     this.emit();
   }
 

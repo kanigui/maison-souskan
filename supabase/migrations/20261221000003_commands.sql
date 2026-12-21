@@ -569,6 +569,17 @@ begin
     done_at = coalesce(notification_states.done_at, excluded.done_at);
 end $$;
 
+create or replace function cmd_upsert_lot(p jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare l jsonb := p -> 'lot';
+begin
+  perform require_cap('gerer_articles');
+  if coalesce(trim(l ->> 'code'), '') = '' then perform fail('Le code du lot est obligatoire.'); end if;
+  if exists (select 1 from lots where code = l ->> 'code' and id <> l ->> 'id') then perform fail('Ce code de lot existe déjà.'); end if;
+  insert into lots (id, code, label, opened_at) values (l ->> 'id', l ->> 'code', coalesce(l ->> 'label', ''), coalesce((l ->> 'opened_at')::timestamptz, now()))
+  on conflict (id) do update set code = excluded.code, label = excluded.label, opened_at = excluded.opened_at;
+end $$;
+
 create or replace function cmd_upsert_zone(p jsonb) returns void
 language plpgsql security definer set search_path = public as $$
 declare z jsonb := p -> 'zone';
@@ -628,3 +639,4 @@ begin
   end loop;
 end $$;
 grant execute on function public_catalog() to anon, authenticated;
+grant execute on function public_settings() to anon, authenticated;
