@@ -48,6 +48,7 @@ export type Command =
   | { type: 'stock_move'; id: Id; variant_id: Id; location_id: Id; qty: number; kind: MovementKind; note: string }
   | { type: 'transfer_stock'; id: Id; variant_id: Id; from_location_id: Id; to_location_id: Id; qty: number; note: string }
   | { type: 'upsert_client'; client: Omit<Client, 'created_at' | 'consent_at' | 'seller_id'> & { seller_id?: Id | null } }
+  | { type: 'anonymize_client'; client_id: Id }
   | { type: 'reserve'; id: Id; variant_id: Id; location_id: Id; client_id: Id; qty: number }
   | { type: 'cancel_reservation'; reservation_id: Id; reason: string }
   | {
@@ -207,7 +208,7 @@ function setStatus(s: ShopState, ctx: CommandContext, orderId: Id, status: Order
 
 /** Applique une commande et renvoie un nouvel état. Lève DomainError si une règle est violée. */
 export function applyCommand(state: ShopState, cmd: Command, ctx: CommandContext): ShopState {
-  const s: ShopState = structuredClone(state);
+  const s: ShopState = JSON.parse(JSON.stringify(state)) as ShopState; // copie profonde (compatible Hermes)
   switch (cmd.type) {
     case 'upsert_article': {
       require(ctx, 'gerer_articles');
@@ -277,6 +278,16 @@ export function applyCommand(state: ShopState, cmd: Command, ctx: CommandContext
       } else {
         s.clients.push({ ...c, seller_id: c.seller_id ?? (ctx.role === 'vendeur' ? ctx.user_id : null), consent_at: c.marketing_consent ? ctx.now : null, created_at: ctx.now });
       }
+      return s;
+    }
+
+    case 'anonymize_client': {
+      // Droit de suppression (loi n° 2013-450) : les données personnelles sont effacées,
+      // les ventes restent pour la traçabilité, rattachées à un client anonyme.
+      if (ctx.role !== 'gerant') throw new DomainError('Seul le gérant peut effacer les données d’un client.');
+      const c = find(s.clients, cmd.client_id, 'Client');
+      Object.assign(c, { name: 'Client anonymisé', whatsapp: '', facebook: '', commune: '', address: '', preferences: '', marketing_consent: false, consent_at: null });
+      audit(s, ctx, 'anonymisation_client', 'client', c.id);
       return s;
     }
 

@@ -228,6 +228,18 @@ begin
   end if;
 end $$;
 
+-- Droit de suppression (loi n° 2013-450) : effacement des données personnelles, ventes conservées
+create or replace function cmd_anonymize_client(p jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if app_role() is distinct from 'gerant' then perform fail('Seul le gérant peut effacer les données d''un client.'); end if;
+  if not exists (select 1 from clients where id = p ->> 'client_id') then perform fail('Client introuvable.'); end if;
+  update clients set name = 'Client anonymisé', whatsapp = '', facebook = '', commune = '', address = '', preferences = '',
+    marketing_consent = false, consent_at = null where id = p ->> 'client_id';
+  update deliveries set address = '' where order_id in (select id from orders where client_id = p ->> 'client_id');
+  perform audit_add('anonymisation_client', 'client', p ->> 'client_id');
+end $$;
+
 create or replace function cmd_reserve(p jsonb) returns void
 language plpgsql security definer set search_path = public as $$
 declare q int := (p ->> 'qty')::int;

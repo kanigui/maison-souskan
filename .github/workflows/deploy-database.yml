@@ -1,0 +1,32 @@
+# Applique les migrations SQL et déploie la fonction d'invitation sur le projet Supabase de production.
+# Secrets à créer dans GitHub (Settings > Secrets and variables > Actions) :
+#   SUPABASE_ACCESS_TOKEN  : jeton personnel (supabase.com > Account > Access Tokens)
+#   SUPABASE_PROJECT_REF   : identifiant du projet (ex. abcdefghijklmnopqrst)
+#   SUPABASE_DB_PASSWORD   : mot de passe de la base choisi à la création du projet
+name: Déployer la base de données
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/functions/**'
+
+jobs:
+  deployer:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase link --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}"
+      - name: Appliquer les migrations
+        run: supabase db push
+      - name: Déployer la fonction d'invitation
+        run: supabase functions deploy invite-user --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}"

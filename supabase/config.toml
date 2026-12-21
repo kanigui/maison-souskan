@@ -1,0 +1,18 @@
+# Configuration du projet pour la ligne de commande Supabase (supabase link / db push / functions deploy).
+project_id = "maison-souskan"
+
+[api]
+schemas = ["public"]
+
+[auth]
+site_url = "https://maison-souskan.vercel.app"
+additional_redirect_urls = ["http://localhost:5173"]
+# Les comptes sont créés par le gérant (invitation) : pas d'inscription libre.
+enable_signup = false
+minimum_password_length = 10
+
+[auth.email]
+enable_confirmations = true
+
+[functions.invite-user]
+verify_jwt = true

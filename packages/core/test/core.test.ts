@@ -272,3 +272,14 @@ describe('disponibilités fournies par le serveur (vendeurs)', () => {
     expect(() => as(s, 'u-vendeur1', { type: 'reserve', id: 'rs2', variant_id: 'art-3-v1', location_id: 'loc-depot', client_id: 'cli-1', qty: full })).toThrow(/Stock insuffisant/);
   });
 });
+
+describe('protection des données (loi n° 2013-450)', () => {
+  it('le gérant efface les données personnelles, les ventes restent', () => {
+    let s = seedState(NOW);
+    expect(() => as(s, 'u-vendeur1', { type: 'anonymize_client', client_id: 'cli-1' })).toThrow(/gérant/);
+    s = as(s, 'u-gerant', { type: 'anonymize_client', client_id: 'cli-1' });
+    const c = s.clients.find((x) => x.id === 'cli-1')!;
+    expect([c.name, c.whatsapp, c.address]).toEqual(['Client anonymisé', '', '']);
+    expect(s.orders.filter((o) => o.client_id === 'cli-1').length).toBe(3);
+  });
+});

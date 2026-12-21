@@ -18,6 +18,8 @@ const ACTION_LABELS: Record<string, string> = {
   stock_don: 'Don',
   changement_role: 'Changement de rôle',
   parametres: 'Paramètres modifiés',
+  anonymisation_client: 'Effacement des données d’un client',
+  invitation: 'Invitation d’un collaborateur',
 };
 
 export function JournalPage() {

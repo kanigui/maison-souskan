@@ -89,7 +89,7 @@ export function ClientsPage() {
 
 export function ClientDetailPage() {
   const { id } = useParams();
-  const { state, user, now } = useShop();
+  const { state, user, now, run } = useShop();
   const [editing, setEditing] = useState(false);
   const client = state.clients.find((c) => c.id === id);
   if (!client) return <Empty>Client introuvable.</Empty>;
@@ -109,6 +109,9 @@ export function ClientDetailPage() {
         <div className="actions">
           {client.whatsapp && <button className="btn" onClick={() => openWhatsApp(whatsappLink(client.whatsapp, `Bonjour ${client.name}, c'est ${state.settings.shop_name}. `))}>Écrire sur WhatsApp</button>}
           {can(user!.role, 'gerer_clients') && <button className="btn" onClick={() => setEditing(true)}>Modifier</button>}
+          {user!.role === 'gerant' && client.name !== 'Client anonymisé' && (
+            <button className="btn danger" onClick={() => { if (window.confirm('Effacer définitivement les données personnelles de ce client ? Ses ventes restent enregistrées sans son nom.')) void run({ type: 'anonymize_client', client_id: client.id }, 'Données du client effacées'); }}>Effacer ses données</button>
+          )}
           {can(user!.role, 'gerer_commandes') && <Link className="btn primary" to={`/commandes/nouvelle?client=${client.id}`}>+ Commande</Link>}
         </div>
       </div>

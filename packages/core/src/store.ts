@@ -142,7 +142,9 @@ export class SupabaseStore extends BaseStore implements ShopStore {
   }
 
   async refresh() {
-    const { data: auth } = await this.client.auth.getUser();
+    // getSession lit la session enregistrée sur l'appareil : sans réseau, on ne se croit pas déconnecté
+    const { data: sess } = await this.client.auth.getSession();
+    const auth = { user: sess.session?.user ?? null };
     if (!auth.user) {
       this.profile = null;
       this.state = emptyState();

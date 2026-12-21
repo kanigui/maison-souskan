@@ -12,18 +12,7 @@ const migrations = join(here, '..', 'migrations');
 const db = new PGlite();
 
 // Ce que Supabase fournit : rôles anon/authenticated, schéma auth, auth.uid()
-await db.exec(`
-  create role anon nologin;
-  create role authenticated nologin;
-  create schema auth;
-  create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
-  create function auth.uid() returns uuid language sql stable as $$
-    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-  $$;
-  grant usage on schema auth to anon, authenticated;
-  grant execute on function auth.uid() to anon, authenticated;
-  grant usage on schema public to anon, authenticated;
-`);
+await db.exec(readFileSync(join(here, 'bootstrap.sql'), 'utf8'));
 
 for (const f of readdirSync(migrations).filter((x) => x.endsWith('.sql')).sort()) {
   try {
@@ -286,6 +275,17 @@ await test('écriture directe dans les tables interdite', async () => {
     await expectError(db.query(`insert into lots (code) values ('X')`), /permission denied/);
     await expectError(db.query(`update orders set status = 'livree'`), /permission denied/);
   });
+});
+
+await test("effacement des données d'un client par le gérant seulement", async () => {
+  await as(U.vendeur2, async () => {
+    await expectError(cmd('anonymize_client', { client_id: 'c2' }), /gérant/);
+  });
+  await as(U.gerant, async () => {
+    await cmd('anonymize_client', { client_id: 'c2' });
+  });
+  const c = await rows(`select name, whatsapp from clients where id = 'c2'`);
+  assert.deepEqual([c[0].name, c[0].whatsapp], ['Client anonymisé', '']);
 });
 
 console.log(`\n${tests} tests de base de données réussis.`);

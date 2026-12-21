@@ -1,0 +1,37 @@
+# Vérifications automatiques à chaque modification : types, tests métier, tests de la base, builds.
+name: Intégration continue
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Vérification des types
+        run: npm run typecheck && npm run typecheck -w @maison-souskan/mobile
+      - name: Tests des règles métier
+        run: npm run test -w @maison-souskan/core
+      - name: Tests de la base de données (migrations et droits par rôle)
+        run: npm run test:db
+      - name: Build de l'application web
+        run: npm run build:web
+      - name: Bundle de l'application mobile (Android)
+        run: npx expo export --platform android --output-dir /tmp/expo-android
+        working-directory: apps/mobile
+        env:
+          EXPO_OFFLINE: '1'
+          CI: '1'

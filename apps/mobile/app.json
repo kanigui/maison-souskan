@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Maison Souskan",
+    "slug": "maison-souskan",
+    "scheme": "maisonsouskan",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#f7f4f0"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "ci.maisonsouskan.terrain",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Photographier les articles reçus et la remise des colis.",
+        "NSPhotoLibraryUsageDescription": "Choisir une photo d'article ou de preuve de livraison."
+      }
+    },
+    "android": {
+      "package": "ci.maisonsouskan.terrain",
+      "adaptiveIcon": {
+        "backgroundColor": "#9b6f2f",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": ["CAMERA"],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Photographier les articles reçus et la remise des colis.",
+          "photosPermission": "Choisir une photo d'article ou de preuve de livraison."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {}
+    }
+  }
+}
